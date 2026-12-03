@@ -2,6 +2,9 @@ import { getResume } from "@/app/actions/resume";
 import ResumeBuilder from "./_components/resume-builder";
 import ResumeAnalyzer from "./_components/resume-analyzer";
 import ResumeExtractor from "./_components/resume-extractor";
+import JobMatch from "./_components/job-match";
+
+export const metadata = { title: "Resume" };
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 export default async function ResumePage() {
@@ -38,7 +41,7 @@ export default async function ResumePage() {
         <div className="max-w-6xl mx-auto space-y-12">
           {/* Tabs */}
           <Tabs defaultValue="builder" className="w-full">
-            <TabsList className="grid w-full grid-cols-3 mb-6">
+            <TabsList className="grid w-full h-auto grid-cols-2 md:grid-cols-4 mb-6">
               <TabsTrigger 
                 value="builder"
                 className="data-[state=active]:text-primary-foreground"
@@ -57,6 +60,12 @@ export default async function ResumePage() {
               >
                 Resume Analyzer
               </TabsTrigger>
+              <TabsTrigger
+                value="job-match"
+                className="data-[state=active]:text-primary-foreground"
+              >
+                Job Match
+              </TabsTrigger>
             </TabsList>
 
             {/* Resume Builder Tab */}
@@ -72,6 +81,11 @@ export default async function ResumePage() {
             {/* Resume Analyzer Tab */}
             <TabsContent value="analyzer" className="border border-white/10 rounded-xl p-6">
               <ResumeAnalyzer />
+            </TabsContent>
+
+            {/* Job Match Tab */}
+            <TabsContent value="job-match" className="border border-white/10 rounded-xl p-6">
+              <JobMatch hasSavedResume={Boolean(resume?.content?.trim())} />
             </TabsContent>
           </Tabs>
         </div>

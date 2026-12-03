@@ -20,8 +20,14 @@ export default function ResumeAnalyzer() {
     if (!uploadedFile) return;
 
     // Validate file type
-    if (!uploadedFile.type.includes("pdf") && !uploadedFile.type.includes("document")) {
-      toast.error("Please upload a PDF or document file");
+    if (uploadedFile.type !== "application/pdf" && !uploadedFile.name.toLowerCase().endsWith(".pdf")) {
+      toast.error("Please upload your resume as a PDF");
+      e.target.value = "";
+      return;
+    }
+    if (uploadedFile.size > 5 * 1024 * 1024) {
+      toast.error("That file is larger than 5 MB");
+      e.target.value = "";
       return;
     }
 
@@ -40,7 +46,7 @@ export default function ResumeAnalyzer() {
         body: formData,
       });
 
-      if (!res.ok) throw new Error("Failed to analyze resume");
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Failed to analyze resume");
 
       const data = await res.json();
       setAnalysis(data.analysis);
@@ -65,7 +71,7 @@ export default function ResumeAnalyzer() {
         body: JSON.stringify({ analysis, resumeText }),
       });
 
-      if (!res.ok) throw new Error("Failed to improve resume");
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Failed to improve resume");
 
       const data = await res.json();
       setImprovedResume(data.improvedResume);
@@ -117,7 +123,7 @@ export default function ResumeAnalyzer() {
               <div className="border-2 border-dashed border-border rounded-lg p-12 text-center hover:border-primary/50 transition-colors cursor-pointer relative group">
                 <input
                   type="file"
-                  accept=".pdf,.doc,.docx"
+                  accept="application/pdf,.pdf"
                   onChange={handleFileUpload}
                   className="absolute inset-0 opacity-0 cursor-pointer"
                 />
@@ -126,7 +132,7 @@ export default function ResumeAnalyzer() {
                   <div>
                     <p className="text-lg font-semibold">Upload Your Resume</p>
                     <p className="text-sm text-muted-foreground mt-1">
-                      Drag and drop or click to select (PDF, DOC, DOCX)
+                      Drag and drop or click to select (PDF, up to 5 MB)
                     </p>
                   </div>
                 </div>

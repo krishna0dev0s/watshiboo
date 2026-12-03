@@ -19,7 +19,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { generateCoverLetter } from "@/actions/cover-letter";
 import useFetch from "@/hooks/use-fetch";
 import { coverLetterSchema } from "@/app/lib/schema";
-import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 
 export default function CoverLetterGenerator() {
@@ -34,24 +33,14 @@ export default function CoverLetterGenerator() {
     resolver: zodResolver(coverLetterSchema),
   });
 
-  const {
-    loading: generating,
-    fn: generateLetterFn,
-    data: generatedLetter,
-  } = useFetch(generateCoverLetter);
-
-  // Update content when letter is generated
-  useEffect(() => {
-    if (generatedLetter) {
-      toast.success("Cover letter generated successfully!");
-      router.push(`/ai-cover-letter/${generatedLetter.id}`);
-      reset();
-    }
-  }, [generatedLetter]);
+  const { loading: generating, fn: generateLetterFn } = useFetch(generateCoverLetter);
 
   const onSubmit = async (data) => {
     try {
-      await generateLetterFn(data);
+      const generatedLetter = await generateLetterFn(data);
+      toast.success("Cover letter generated successfully!");
+      reset();
+      router.push(`/ai-cover-letter/${generatedLetter.id}`);
     } catch (error) {
       toast.error(error.message || "Failed to generate cover letter");
     }
@@ -89,7 +78,7 @@ export default function CoverLetterGenerator() {
                 Job Details
               </CardTitle>
               <CardDescription className="text-gray-300">
-                Provide information about the position you're applying for
+                Provide information about the position you&apos;re applying for
               </CardDescription>
             </CardHeader>
         <CardContent>

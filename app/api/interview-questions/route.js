@@ -1,69 +1,56 @@
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { guardApi, LIMITS, clampText } from "@/lib/api-guard";
+import { asData, DATA_RULE, generateJSON, publicAIErrorMessage } from "@/lib/ai";
+import { InterviewQuestionsSchema } from "@/lib/ai-schemas";
+import { signQuiz } from "@/lib/quiz-token";
+
+const LEVELS = ["Junior", "Mid", "Senior"];
 
 export async function POST(req) {
+  const guard = await guardApi("interview-questions", LIMITS.ai);
+  if (guard.response) return guard.response;
+
+  const body = await req.json().catch(() => null);
+  const companyName = clampText(body?.companyName, 100);
+  const jobTitle = clampText(body?.jobTitle, 120);
+  const jobDescription = clampText(body?.jobDescription, 4000);
+  const skills = Array.isArray(body?.skills)
+    ? body.skills.slice(0, 30).map((s) => clampText(s, 60)).filter(Boolean)
+    : [];
+  const level = LEVELS.includes(body?.level) ? body.level : "Mid";
+
+  if (!companyName || !jobTitle) {
+    return Response.json(
+      { error: "Company name and job title are required" },
+      { status: 400 }
+    );
+  }
+
   try {
-    const { companyName, jobTitle, jobDescription, skills, level } = await req.json();
+    const { questions } = await generateJSON(
+      `Generate 10 interview questions for a ${level}-level role:
+- 3 behavioral questions about the company's culture and values
+- 3 technical questions for the role and its skills
+- 3 coding questions if the role involves coding, otherwise more technical questions
+- 1 situational / problem-solving question
+Make them specific to the company where possible. Include 1-3 hints and a strong sample
+answer for each. For coding questions include a starter code template and expected
+output; otherwise leave those empty.
 
-    if (!companyName || !jobTitle) {
-      return Response.json({ error: "Company name and job title are required" }, { status: 400 });
-    }
+${asData("company", companyName)}
+${asData("job_title", jobTitle)}
+${jobDescription ? asData("job_description", jobDescription) : ""}
+${skills.length ? asData("skills", skills.join(", ")) : ""}`,
+      InterviewQuestionsSchema,
+      { system: `You are an expert interview coach. ${DATA_RULE}` }
+    );
 
-    const key = process.env.GEMINI_API_KEY;
-    if (!key) {
-      return Response.json({ error: "GEMINI_API_KEY not set" }, { status: 500 });
-    }
-
-    const genAI = new GoogleGenerativeAI(key);
-    const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash" });
-
-    const prompt = `You are an expert interview coach. Generate interview questions for a ${level || 'Mid'}-level ${jobTitle} position at ${companyName}.
-    ${jobDescription ? `Job Description: ${jobDescription}` : ''}
-    ${skills?.length > 0 ? `Required Skills: ${skills.join(', ')}` : ''}
-    
-    Return ONLY valid JSON array (no additional text). Generate 10 interview questions with this schema:
-    [
-      {
-        "question": "The actual question",
-        "type": "behavioral|technical|coding",
-        "difficulty": "easy|medium|hard",
-        "category": "system-design|data-structures|problem-solving|company-knowledge|etc",
-        "hints": ["Hint 1", "Hint 2"],
-        "sampleAnswer": "A sample/good answer to the question",
-        "codeTemplate": "For coding questions only - starter code template",
-        "expectedOutput": "For coding questions only - expected output"
-      }
-    ]
-    
-    Include a mix of:
-    - 3 behavioral questions about ${companyName}'s culture and values
-    - 3 technical questions relevant to ${jobTitle} and required skills
-    - 3 coding questions (if applicable to the role)
-    - 1 situational/problem-solving question
-    
-    Make questions specific to ${companyName} when possible.`;
-
-    const result = await model.generateContent(prompt, { temperature: 0.7, maxOutputTokens: 2500 });
-    const text = result?.response?.text ? result.response.text() : "";
-
-    let questions = [];
-    if (text) {
-      const jsonMatch = text.match(/\[[\s\S]*\]/);
-      if (jsonMatch) {
-        try {
-          questions = JSON.parse(jsonMatch[0]);
-        } catch (e) {
-          console.error("Failed to parse JSON", e);
-        }
-      }
-    }
-
-    return Response.json({
-      company: companyName,
-      jobTitle,
-      questions: questions || [],
-    });
+    // Signed so the answers can be graded against exactly these questions later.
+    const token = signQuiz(guard.userId, questions, { companyName, jobTitle });
+    return Response.json({ company: companyName, jobTitle, questions, token });
   } catch (error) {
-    console.error("Interview questions generation error:", error);
-    return Response.json({ error: "Failed to generate interview questions" }, { status: 500 });
+    return Response.json(
+      { error: publicAIErrorMessage(error, "Failed to generate interview questions") },
+      { status: 502 }
+    );
   }
 }

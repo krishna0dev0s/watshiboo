@@ -3,9 +3,44 @@
 import { db } from "@/lib/prisma";
 import { auth } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
-import { generateAIInsights } from "./dashboard";
+import { generateAIInsights } from "@/lib/insights-ai";
+import { INSIGHTS_TTL_MS } from "@/lib/insights";
+import { isValidIndustry } from "@/lib/industry";
+import { assertWithinLimit, clampText } from "@/lib/api-guard";
+import { runAction, UserFacingError } from "@/lib/action-result";
+
+function parseProfileInput(data) {
+  if (!data || typeof data !== "object") throw new UserFacingError("Invalid profile data");
+
+  // Only industries from data/industries.js are allowed. Previously any string
+  // was accepted and created a new AI-generated IndustryInsight row.
+  if (!isValidIndustry(data.industry)) {
+    throw new UserFacingError("Please select a valid industry and specialization");
+  }
+
+  const experience = Number.parseInt(data.experience, 10);
+  if (!Number.isInteger(experience) || experience < 0 || experience > 50) {
+    throw new UserFacingError("Experience must be between 0 and 50 years");
+  }
+
+  const bio = clampText(data.bio, 500);
+  if (!bio) throw new UserFacingError("Bio is required");
+
+  const rawSkills = Array.isArray(data.skills) ? data.skills : [data.skills];
+  const skills = rawSkills
+    .map((skill) => clampText(skill, 50))
+    .filter(Boolean)
+    .slice(0, 30);
+  if (skills.length === 0) throw new UserFacingError("Skills are required");
+
+  return { industry: data.industry, experience, bio, skills };
+}
 
 export async function updateUser(data) {
+  return runAction(() => updateUserImpl(data), "Failed to update profile. Please try again.");
+}
+
+async function updateUserImpl(data) {
   const { userId } = await auth();
   if (!userId) throw new Error("Unauthorized");
 
@@ -15,85 +50,43 @@ export async function updateUser(data) {
 
   if (!user) throw new Error("User not found");
 
-  try {
-    console.log("Received data:", data); // Debug log
+  const userData = parseProfileInput(data);
 
-    // Input validation with specific error messages
-    if (!data.industry) throw new Error("Industry is required");
-    if (!data.experience) throw new Error("Experience is required");
-    if (!data.bio) throw new Error("Bio is required");
-    if (!data.skills) throw new Error("Skills are required");
-
-    // Start a transaction to handle both operations
-    const result = await db.$transaction(
-      async (tx) => {
-        try {
-          // First check if industry exists
-          let industryInsight = await tx.industryInsight.findUnique({
-            where: {
-              industry: data.industry,
-            },
-          });
-
-          // If industry doesn't exist, create it with AI-generated insights
-          if (!industryInsight) {
-            console.log("Generating insights for industry:", data.industry); // Debug log
-            const insights = await generateAIInsights(data.industry);
-            
-            industryInsight = await tx.industryInsight.create({
-              data: {
-                industry: data.industry,
-                ...insights,
-                nextUpdate: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
-              },
-            });
-          }
-
-          // Prepare user data
-          const userData = {
-            industry: data.industry,
-            experience: parseInt(data.experience, 10),
-            bio: data.bio,
-            skills: Array.isArray(data.skills) ? data.skills : [data.skills],
-          };
-
-          console.log("Updating user with data:", userData); // Debug log
-
-          // Now update the user
-          const updatedUser = await tx.user.update({
-            where: {
-              id: user.id,
-            },
-            data: userData,
-          });
-
-          return { updatedUser, industryInsight };
-        } catch (txError) {
-          console.error("Transaction error:", txError);
-          throw txError; // Re-throw to be caught by outer try-catch
-        }
-      },
-      {
-        timeout: 15000, // Increased timeout
-      }
-    );
-
-    console.log("Update successful:", result); // Debug log
-    revalidatePath("/");
-    return result.updatedUser;
-  } catch (error) {
-    console.error("Error updating user and industry:", {
-      message: error.message,
-      stack: error.stack,
+  {
+    // Generate insights BEFORE opening a transaction: the AI call (with
+    // retries) can take longer than the transaction timeout.
+    const existing = await db.industryInsight.findUnique({
+      where: { industry: userData.industry },
+      select: { id: true },
     });
-    // Throw specific error messages
-    if (error.code === 'P2002') {
-      throw new Error("This industry already exists");
+
+    let insights = null;
+    if (!existing) {
+      assertWithinLimit("onboarding-insights", userId);
+      insights = await generateAIInsights(userData.industry);
     }
-    if (error.code === 'P2025') {
-      throw new Error("User record not found");
-    }
-    throw new Error(error.message || "Failed to update profile");
+
+    const updatedUser = await db.$transaction(async (tx) => {
+      if (insights) {
+        await tx.industryInsight.upsert({
+          where: { industry: userData.industry },
+          update: {},
+          create: {
+            industry: userData.industry,
+            ...insights,
+            nextUpdate: new Date(Date.now() + INSIGHTS_TTL_MS),
+          },
+        });
+      }
+
+      return tx.user.update({
+        where: { id: user.id },
+        data: userData,
+      });
+    });
+
+    revalidatePath("/", "layout");
+    return updatedUser;
   }
 }
 
@@ -103,25 +96,12 @@ export async function getUserOnboardingStatus() {
 
   const user = await db.user.findUnique({
     where: { clerkUserId: userId },
+    select: { industry: true },
   });
 
   if (!user) throw new Error("User not found");
 
-  try {
-    const user = await db.user.findUnique({
-      where: {
-        clerkUserId: userId,
-      },
-      select: {
-        industry: true,
-      },
-    });
-
-    return {
-      isOnboarded: !!user?.industry,
-    };
-  } catch (error) {
-    console.error("Error checking onboarding status:", error);
-    throw new Error("Failed to check onboarding status");
-  }
+  return {
+    isOnboarded: !!user.industry,
+  };
 }

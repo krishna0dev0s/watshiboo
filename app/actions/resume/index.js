@@ -3,97 +3,72 @@
 import { db } from "@/lib/prisma";
 import { auth } from "@clerk/nextjs/server";
 import { revalidatePath } from "next/cache";
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { assertWithinLimit, clampText } from "@/lib/api-guard";
+import { asData, DATA_RULE, generateText } from "@/lib/ai";
+import { runAction, UserFacingError } from "@/lib/action-result";
+import { industryLabel } from "@/lib/industry";
 
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash" });
-
-export async function saveResume(content) {
+async function requireDbUser(options) {
     const { userId } = await auth();
     if (!userId) throw new Error("Unauthorized");
-    const user = await db.user.findUnique({
-        where: {
-            clerkUserId: userId
-        },
-    });
+    const user = await db.user.findUnique({ where: { clerkUserId: userId }, ...options });
     if (!user) throw new Error("User not found");
-    try {
+    return { userId, user };
+}
+
+export async function saveResume(content) {
+    return runAction(async () => {
+        const { user } = await requireDbUser();
+        if (typeof content !== "string" || content.length > 50_000) {
+            throw new UserFacingError("Resume is too long");
+        }
+
         const resume = await db.resume.upsert({
-            where: {
-                userId: user.id,
-            },
-            update: {
-                content,
-            },
-            create: {
-                userId: user.id,
-                content,
-            },
+            where: { userId: user.id },
+            update: { content },
+            create: { userId: user.id, content },
         });
         revalidatePath("/resume");
         return resume;
-    } catch (error) {
-        console.error("Error saving resume:", error.message);
-        throw new Error("Failed to save resume");
-    }
+    }, "Failed to save resume");
 }
 
 export async function getResume() {
-    const { userId } = await auth();
-    if (!userId) throw new Error("Unauthorized");
-
-    const user = await db.user.findUnique({
-        where: { clerkUserId: userId },
-    });
-
-    if (!user) throw new Error("User not found");
-
-    return await db.resume.findUnique({
-        where: {
-            userId: user.id,
-        },
-    });
+    const { user } = await requireDbUser();
+    return db.resume.findUnique({ where: { userId: user.id } });
 }
 
-export async function improveWithAI({ current, type }) {
-    const { userId } = await auth();
-    if (!userId) throw new Error("Unauthorized");
+const IMPROVE_TYPES = ["experience", "education", "project", "projects", "summary", "skills"];
 
-    const user = await db.user.findUnique({
-        where: { clerkUserId: userId },
-        include: {
-            industryInsights: true,
-        },
-    });
-    if (!user) throw new Error("User not found");
+export async function improveWithAI({ current, type } = {}) {
+    return runAction(async () => {
+        const { userId, user } = await requireDbUser({ include: { industryInsights: true } });
 
-    const industryInsights = user.industryInsights;
-    const prompt = `
-    As an expert resume writer, enhance the following ${type} description for a ${user.industry || 'technology'} professional to reflect current industry standards and 2025 hiring trends. 
-    
-    Industry Context:
-    - Growth Rate: ${industryInsights?.growthRate || 'High'}
-    - Demand Level: ${industryInsights?.demandLevel || 'High'}
-    - Market Outlook: ${industryInsights?.marketOutlook || 'Positive'}
-    - Key Skills: ${(industryInsights?.topSkills || []).join(', ')}
-    
-Current content: "${current}"
+        const text = clampText(current, 3_000);
+        if (!text) throw new UserFacingError("Write a description first, then improve it");
+        const section = IMPROVE_TYPES.includes(String(type).toLowerCase())
+            ? String(type).toLowerCase()
+            : "experience";
+
+        assertWithinLimit("improve-with-ai", userId);
+
+        const insights = user.industryInsights;
+        return await generateText(
+            `Improve this ${section} description from a resume for a professional in
+${industryLabel(user.industry)}.
+
+Industry context: demand ${insights?.demandLevel ?? "unknown"}, outlook ${insights?.marketOutlook ?? "unknown"},
+in-demand skills: ${(insights?.topSkills ?? []).join(", ") || "unknown"}.
+
 Requirements:
-- Use strong action verbs that reflect leadership, innovation, and execution
-- Include quantifiable metrics, KPIs, or outcomes where applicable
-- Highlight relevant technical tools, platforms, or methodologies used in 2025
-- Keep it concise yet rich in detail (max 4–5 lines)
-- Focus on accomplishments and measurable impact rather than duties
-- Incorporate industry-specific keywords and terminology relevant to current roles and technologies
-    `;
+- Strong action verbs; focus on impact and results rather than duties.
+- Keep every fact true. Don't invent numbers; where a metric would help but isn't
+  given, use a placeholder like [X%].
+- Use relevant industry keywords naturally.
+- 3-5 lines. Return only the improved text, no preamble.
 
-    try {
-        const result = await model.generateContent(prompt);
-        const response = result.response;
-        const improvedContent = response.text().trim();
-        return improvedContent;
-    } catch (error) {
-        console.error("Error improving content:", error);
-        throw new Error("Failed to improve content");
-    }
+${asData("current_description", text)}`,
+            { system: `You are an expert resume writer. ${DATA_RULE}`, maxOutputTokens: 600 }
+        );
+    }, "Failed to improve content");
 }

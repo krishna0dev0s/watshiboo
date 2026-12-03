@@ -67,7 +67,7 @@ export default function CompanySearch({ onJobSelect }) {
         body: JSON.stringify({ companyName }),
       });
 
-      if (!res.ok) throw new Error("Failed to search company");
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Failed to search company");
 
       const data = await res.json();
       setSelectedCompany(data.company.name);

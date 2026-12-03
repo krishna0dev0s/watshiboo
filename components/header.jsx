@@ -1,6 +1,5 @@
 import {
-  SignedOut,
-  SignedIn,
+  Show,
   SignInButton,
   SignUpButton,
   UserButton,
@@ -11,7 +10,6 @@ import Image from "next/image";
 import {
   ChevronDown,
   Code2,
-  DollarSign,
   FileText,
   GraduationCapIcon,
   LayoutDashboard,
@@ -26,14 +24,10 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { checkUser } from "@/lib/checkUser";
 
-const Header = async() => {
-  try {
-    await checkUser();
-  } catch (error) {
-    console.error("Error checking user in header:", error);
-  }
+// No database work here: the header renders on every page, including the
+// public landing page. The DB user row is synced in app/(main)/layout.js.
+const Header = () => {
   return (
     <header
       className="border-b sticky top-0 z-50"
@@ -51,7 +45,7 @@ const Header = async() => {
         <Link href="/" className="flex items-center">
           <Image
             src="/image.png"
-            alt="Logo"
+            alt="WatshiBo home"
             width={120}
             height={40}
             className="h-12 w-auto object-contain"
@@ -61,7 +55,7 @@ const Header = async() => {
 
         {/* Navigation & Auth */}
         <div className="flex items-center gap-4">
-          <SignedIn>
+          <Show when="signed-in">
             {/* Dashboard */}
             <Link href="/dashboard">
               <Button variant="ghost" size="sm">
@@ -106,26 +100,20 @@ const Header = async() => {
                     <span>Leetcode</span>
                   </Link>
                 </DropdownMenuItem>
-                <DropdownMenuItem asChild>
-                  <Link href="/resume" className="flex items-center gap-2 w-full">
-                    <DollarSign className="h-4 w-4" />
-                    <span>Subscription</span>
-                  </Link>
-                </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
-          </SignedIn>
+          </Show>
 
           {/* Auth Buttons */}
-          <SignedOut>
+          <Show when="signed-out">
             <SignInButton />
             <SignUpButton>
               <Button variant="outline">Sign Up</Button>
             </SignUpButton>
-          </SignedOut>
+          </Show>
 
           {/* User Avatar */}
-          <SignedIn>
+          <Show when="signed-in">
             <UserButton
               appearance={{
                 elements: {
@@ -134,9 +122,8 @@ const Header = async() => {
                   userPreviewMainIdentifier: "font-semibold",
                 },
               }}
-              afterSignOutUrl="/"
             />
-          </SignedIn>
+          </Show>
         </div>
       </nav>
     </header>

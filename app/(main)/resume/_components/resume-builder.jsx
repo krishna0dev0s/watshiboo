@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
@@ -27,7 +27,7 @@ import { resumeSchema } from "@/app/lib/schema";
 import dynamic from "next/dynamic";
 
 export default function ResumeBuilder({ initialContent }) {
-  const [activeTab, setActiveTab] = useState("edit");
+  const [activeTab, setActiveTab] = useState(initialContent ? "preview" : "edit");
   const [previewContent, setPreviewContent] = useState(initialContent);
   const { user } = useUser();
   const [resumeMode, setResumeMode] = useState("preview");
@@ -50,34 +50,19 @@ export default function ResumeBuilder({ initialContent }) {
     },
   });
 
-  const {
-    loading: isSaving,
-    fn: saveResumeFn,
-    data: saveResult,
-    error: saveError,
-  } = useFetch(saveResume);
+  const { loading: isSaving, fn: saveResumeFn } = useFetch(saveResume);
 
   const formValues = watch();
 
-  useEffect(() => {
-    if (initialContent) setActiveTab("preview");
-  }, [initialContent]);
+  // Markdown built from the form. Used when leaving the form tab and when saving
+  // from it (this used to be re-synced in an effect on every render).
+  const contentFromForm = () => getCombinedContent() || initialContent;
 
-  useEffect(() => {
-    if (activeTab === "edit") {
-      const newContent = getCombinedContent();
-      setPreviewContent(newContent ? newContent : initialContent);
-    }
-  }, [formValues, activeTab]);
+  const handleTabChange = (tab) => {
+    if (activeTab === "edit" && tab !== "edit") setPreviewContent(contentFromForm());
+    setActiveTab(tab);
+  };
 
-  useEffect(() => {
-    if (saveResult && !isSaving) {
-      toast.success("Resume saved successfully!");
-    }
-    if (saveError) {
-      toast.error(saveError.message || "Failed to save resume");
-    }
-  }, [saveResult, saveError, isSaving]);
 
   const getContactMarkdown = () => {
     const { contactInfo } = formValues;
@@ -89,7 +74,7 @@ export default function ResumeBuilder({ initialContent }) {
     if (contactInfo.twitter) parts.push(`🐦 [Twitter](${contactInfo.twitter})`);
 
     return parts.length > 0
-      ? `## <div align="center">${user.fullName}</div>
+      ? `## <div align="center">${user?.fullName ?? ""}</div>
         \n\n<div align="center">\n\n${parts.join(" | ")}\n\n</div>`
       : "";
   };
@@ -134,16 +119,14 @@ export default function ResumeBuilder({ initialContent }) {
     }
   };
 
-  const onSubmit = async (data) => {
+  const onSubmit = async () => {
     try {
-      const formattedContent = previewContent
-        .replace(/\n/g, "\n")
-        .replace(/\n\s*\n/g, "\n\n")
-        .trim();
-
-      await saveResumeFn(previewContent);
+      const content = activeTab === "edit" ? contentFromForm() : previewContent;
+      if (activeTab === "edit") setPreviewContent(content);
+      await saveResumeFn(content);
+      toast.success("Resume saved successfully!");
     } catch (error) {
-      console.error("Save error:", error);
+      toast.error(error.message || "Failed to save resume");
     }
   };
 
@@ -195,7 +178,7 @@ export default function ResumeBuilder({ initialContent }) {
         </div>
       </div>
 
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
+      <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
         <TabsList className="grid w-full grid-cols-2 mb-4">
           <TabsTrigger
             value="edit"

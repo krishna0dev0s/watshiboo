@@ -26,6 +26,7 @@ import {
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
+import SkillRoadmap from "./skill-roadmap";
 
 // Small CSS injected for the metallic title and decorative curves.
 const titleStyles = `
@@ -119,16 +120,17 @@ const titleStyles = `
   transform: rotate(90deg); 
 }`;
 
-export default function DashboardView({ insights }) {
+export default function DashboardView({ insights, roadmap }) {
   if (!insights) {
     return <div>Loading industry insights...</div>;
   }
 
   const salaryData = insights.salaryRanges.map((range) => ({
     name: range.role,
-    min: range.min / 1000,
-    max: range.max / 1000,
-    median: range.median / 1000,
+    // Salaries are annual INR; show them in lakhs (1 L = ₹1,00,000).
+    min: +(range.min / 100000).toFixed(1),
+    max: +(range.max / 100000).toFixed(1),
+    median: +(range.median / 100000).toFixed(1),
   }));
 
   const getDemandLevelColor = (level) => {
@@ -293,7 +295,7 @@ export default function DashboardView({ insights }) {
                         fontSize={12}
                         tickLine={false}
                         axisLine={{ stroke: 'currentColor', opacity: 0.2 }}
-                        tickFormatter={(value) => `$${value}K`}
+                        tickFormatter={(value) => `₹${value}L`}
                       />
                       <Tooltip
                         content={({ active, payload, label }) => {
@@ -303,7 +305,7 @@ export default function DashboardView({ insights }) {
                                 <p className="font-medium mb-2">{label}</p>
                                 {payload.map((item) => (
                                   <p key={item.name} className="text-sm text-muted-foreground">
-                                    {item.name}: ${item.value}K
+                                    {item.name}: ₹{item.value}L
                                   </p>
                                 ))}
                               </div>
@@ -393,6 +395,8 @@ export default function DashboardView({ insights }) {
               </CardContent>
             </Card>
           </div>
+
+          <SkillRoadmap initialRoadmap={roadmap} />
         </div>
       </section>
     </div>

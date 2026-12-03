@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { toast } from "sonner";
+import { unwrapActionResult } from "@/lib/action-client";
 
 const useFetch = (cb) => {
   const [data, setData] = useState(undefined);
@@ -12,7 +12,8 @@ const useFetch = (cb) => {
       setError(null);
       setData(undefined);
 
-      const response = await cb(...args);
+      // Server actions report user-facing failures as { ok: false, error }.
+      const response = unwrapActionResult(await cb(...args));
       
       if (!response) {
         throw new Error("Server response was empty");

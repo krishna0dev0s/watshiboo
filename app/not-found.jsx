@@ -5,7 +5,7 @@ import { ArrowLeft } from "lucide-react";
 
 export default function NotFound() {
   return (
-    <main className="relative min-h-screen flex items-center justify-center overflow-hidden text-white">
+    <div className="relative min-h-screen flex items-center justify-center overflow-hidden text-white">
       {/* Radial depth background */}
       <div
         aria-hidden
@@ -78,6 +78,6 @@ export default function NotFound() {
           </div>
         </div>
       </section>
-    </main>
+    </div>
   );
 }

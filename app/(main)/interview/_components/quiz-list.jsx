@@ -43,7 +43,12 @@ export default function QuizList({ assessments }) {
         </CardHeader>
         <CardContent>
           <div className="space-y-4">
-            {assessments?.map((assessment, i) => (
+            {!assessments?.length && (
+              <p className="text-muted-foreground">
+                No assessments yet. Take a quiz or a company interview to see your history here.
+              </p>
+            )}
+            {[...(assessments || [])].reverse().map((assessment, i, list) => (
               <Card
                 key={assessment.id}
                 className="cursor-pointer hover:bg-muted/50 transition-colors"
@@ -51,7 +56,7 @@ export default function QuizList({ assessments }) {
               >
                 <CardHeader>
                   <CardTitle className="gradient-title text-2xl">
-                    Quiz {i + 1}
+                    {assessment.category?.startsWith("Interview") ? assessment.category : `Quiz ${list.length - i}`}
                   </CardTitle>
                   <CardDescription className="flex justify-between w-full">
                     <div>Score: {assessment.quizScore.toFixed(1)}%</div>

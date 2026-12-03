@@ -21,8 +21,14 @@ export default function ResumeExtractor() {
     if (!uploadedFile) return;
 
     // Validate file type
-    if (!uploadedFile.type.includes("pdf") && !uploadedFile.type.includes("document")) {
-      toast.error("Please upload a PDF or document file");
+    if (uploadedFile.type !== "application/pdf" && !uploadedFile.name.toLowerCase().endsWith(".pdf")) {
+      toast.error("Please upload your resume as a PDF");
+      e.target.value = "";
+      return;
+    }
+    if (uploadedFile.size > 5 * 1024 * 1024) {
+      toast.error("That file is larger than 5 MB");
+      e.target.value = "";
       return;
     }
 
@@ -111,7 +117,7 @@ export default function ResumeExtractor() {
               <div className="border-2 border-dashed border-border rounded-lg p-12 text-center hover:border-primary/50 transition-colors cursor-pointer relative group">
                 <input
                   type="file"
-                  accept=".pdf,.doc,.docx"
+                  accept="application/pdf,.pdf"
                   onChange={handleFileUpload}
                   className="absolute inset-0 opacity-0 cursor-pointer"
                 />
@@ -120,7 +126,7 @@ export default function ResumeExtractor() {
                   <div>
                     <p className="text-lg font-semibold">Upload Your Resume</p>
                     <p className="text-sm text-muted-foreground mt-1">
-                      PDF, DOC, or DOCX (We&apos;ll extract all details and create a polished version)
+                      PDF up to 5 MB (We&apos;ll extract all details and create a polished version)
                     </p>
                   </div>
                 </div>

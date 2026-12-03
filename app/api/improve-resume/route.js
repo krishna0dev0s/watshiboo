@@ -1,75 +1,55 @@
-import { GoogleGenerativeAI } from "@google/generative-ai";
-
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+import { guardApi, LIMITS, clampText, MAX_RESUME_CHARS } from "@/lib/api-guard";
+import { asData, DATA_RULE, generateText, publicAIErrorMessage } from "@/lib/ai";
 
 export async function POST(req) {
+  const guard = await guardApi("improve-resume", LIMITS.aiHeavy);
+  if (guard.response) return guard.response;
+
+  const raw = await req.text();
+  if (raw.length > 100_000) {
+    return Response.json({ error: "Resume is too large" }, { status: 413 });
+  }
+
+  let analysis, resumeText;
   try {
-    const { analysis, resumeText } = await req.json();
-
-    if (!analysis || !resumeText) {
-      return Response.json(
-        { error: "No analysis data or resume text provided" },
-        { status: 400 }
-      );
-    }
-
-    if (!process.env.GEMINI_API_KEY) {
-      return Response.json(
-        { error: "API key not configured" },
-        { status: 500 }
-      );
-    }
-
-    const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash" });
-
-    const improvements = analysis.improvements || [];
-    const improvementSummary = improvements
-      .map((imp) => `- ${imp.area}: ${imp.suggestion}`)
-      .join("\n");
-
-    const prompt = `You are an expert resume writer and career coach. Based on the original resume and the following analysis feedback, provide an improved version of the resume that keeps all the user's actual information but enhances it based on the feedback.
-
-Original Resume:
-${resumeText}
-
-Analysis Summary:
-- Overall Score: ${analysis.overallScore}/100
-- Strengths: ${analysis.strengths?.join(", ")}
-- Areas to improve: ${improvementSummary}
-- Metrics: ${JSON.stringify(analysis.metrics)}
-
-CRITICAL: You MUST:
-1. Keep ALL the user's personal information (name, email, phone, address, etc.) from the original resume
-2. Keep ALL of their actual work experience with company names and roles
-3. Keep ALL of their education details
-4. Keep ALL of their skills and certifications
-5. Enhance the descriptions using action verbs and strong language based on the feedback
-6. Quantify achievements with numbers and percentages where missing
-7. Improve formatting and readability
-8. Fix any grammar or punctuation issues
-9. Ensure ATS-friendly formatting
-10. Make achievements more impactful
-11. Highlight relevant skills better
-
-DO NOT:
-- Remove or change any of the user's real information
-- Replace experience with generic templates
-- Lose any contact details or personal info
-- Create fictional achievements
-- Change dates or company names
-- Remove education or certifications
-
-Return a complete, improved resume in professional format that addresses all improvement areas while preserving the user's actual career details. Make it compelling and achievement-focused. Use proper formatting with clear sections.`;
-
-    const result = await model.generateContent(prompt);
-    const improvedResume = result.response.text();
-
-    return Response.json({ improvedResume }, { status: 200 });
-  } catch (error) {
-    console.error("Resume improvement error:", error);
+    ({ analysis, resumeText } = JSON.parse(raw));
+  } catch {
+    return Response.json({ error: "Invalid request" }, { status: 400 });
+  }
+  resumeText = clampText(resumeText, MAX_RESUME_CHARS);
+  if (!analysis || !resumeText) {
     return Response.json(
-      { error: error.message || "Failed to improve resume" },
-      { status: 500 }
+      { error: "No analysis data or resume text provided" },
+      { status: 400 }
+    );
+  }
+
+  const improvements = (Array.isArray(analysis.improvements) ? analysis.improvements : [])
+    .slice(0, 10)
+    .map((imp) => `- ${clampText(imp?.area, 100)}: ${clampText(imp?.suggestion, 500)}`)
+    .join("\n");
+
+  try {
+    const improvedResume = await generateText(
+      `Rewrite the resume below, applying the reviewer feedback.
+
+Keep ALL of the person's real information: contact details, employers, job titles,
+dates, education, skills and certifications. Improve wording with strong action verbs,
+make achievements more impactful, fix grammar, and use clean ATS-friendly Markdown with
+clear sections. Never invent achievements, numbers or experience. Where a number would
+help but isn't known, write a placeholder like [X%] for the person to fill in.
+
+${asData("feedback", improvements || "General polish")}
+
+${asData("resume", resumeText)}`,
+      { system: `You are an expert resume writer. ${DATA_RULE}` }
+    );
+
+    return Response.json({ improvedResume });
+  } catch (error) {
+    return Response.json(
+      { error: publicAIErrorMessage(error, "Failed to improve resume") },
+      { status: 502 }
     );
   }
 }

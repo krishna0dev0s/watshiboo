@@ -12,10 +12,10 @@ export default async function OnboardingPage() {
   }
 
   return (
-    <main>
+    <div>
       <div suppressHydrationWarning>
         <OnboardingForm industries={industries} />
       </div>
-    </main>
+    </div>
   );
 }

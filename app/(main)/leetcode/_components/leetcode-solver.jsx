@@ -33,7 +33,7 @@ export default function LeetCodeSolver() {
 			if (!res.ok) throw new Error(json?.error || "Server error");
 			setResult(json.data);
 		} catch (err) {
-			setError(String(err));
+			setError(err?.message || "Something went wrong");
 		} finally {
 			setLoading(false);
 		}

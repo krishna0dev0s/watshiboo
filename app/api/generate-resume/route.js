@@ -1,140 +1,49 @@
-import { GoogleGenerativeAI } from "@google/generative-ai";
-
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+import { guardApi, LIMITS } from "@/lib/api-guard";
+import { asData, DATA_RULE, generateText, publicAIErrorMessage } from "@/lib/ai";
+import { ResumeExtractSchema } from "@/lib/ai-schemas";
 
 export async function POST(req) {
+  const guard = await guardApi("generate-resume", LIMITS.aiHeavy);
+  if (guard.response) return guard.response;
+
+  const raw = await req.text();
+  if (raw.length > 100_000) {
+    return Response.json({ error: "Resume data is too large" }, { status: 413 });
+  }
+
+  // Validate the shape so arbitrary JSON can't be smuggled into the prompt.
+  let resumeData;
   try {
-    // Validate API key
-    if (!process.env.GEMINI_API_KEY) {
-      return Response.json(
-        { error: "GEMINI_API_KEY not configured" },
-        { status: 500 }
-      );
-    }
+    resumeData = ResumeExtractSchema.parse(JSON.parse(raw)?.resumeData);
+  } catch {
+    return Response.json({ error: "No valid resume data provided" }, { status: 400 });
+  }
 
-    const { resumeData } = await req.json();
+  try {
+    const resume = await generateText(
+      `Create a polished, ATS-friendly resume in Markdown using ONLY the data below.
 
-    if (!resumeData) {
-      return Response.json(
-        { error: "No resume data provided" },
-        { status: 400 }
-      );
-    }
+Structure:
+1. Header: full name, then email | phone | location | LinkedIn (only those provided).
+2. Professional summary: 2-3 sentences, specific to this person.
+3. Skills: grouped into sensible categories as bullet lists.
+4. Experience: for each role, bold job title, company, dates, then 3-5 bullets that
+   start with strong action verbs and focus on impact.
+5. Education: degree, school, graduation date.
+6. Certifications.
 
-    const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash" });
+Rules: never invent achievements, numbers, skills or employers. Omit sections with no
+data. Return only the resume, starting with the name.
 
-    // Build detailed context from extracted data
-    const personalInfoText = resumeData.personalInfo 
-      ? `${resumeData.personalInfo.fullName || ''}
-${resumeData.personalInfo.email ? '📧 ' + resumeData.personalInfo.email : ''}${resumeData.personalInfo.phone ? ' | 📱 ' + resumeData.personalInfo.phone : ''}
-${resumeData.personalInfo.location || ''}${resumeData.personalInfo.linkedIn ? ' | LinkedIn: ' + resumeData.personalInfo.linkedIn : ''}`
-      : '';
+${asData("resume_data", JSON.stringify(resumeData, null, 2))}`,
+      { system: `You are an elite professional resume writer. ${DATA_RULE}` }
+    );
 
-    const skillsText = resumeData.skills && resumeData.skills.length > 0 
-      ? resumeData.skills.join(', ')
-      : '';
-
-    const experienceText = resumeData.experience && resumeData.experience.length > 0
-      ? resumeData.experience.map(exp => 
-          `${exp.jobTitle} at ${exp.company} (${exp.duration || 'Dates not specified'})
-${exp.description || 'Responsibilities and achievements'}`
-        ).join('\n\n')
-      : '';
-
-    const educationText = resumeData.education && resumeData.education.length > 0
-      ? resumeData.education.map(edu => 
-          `${edu.degree} from ${edu.school} (${edu.graduationDate || 'Date not specified'})`
-        ).join('\n')
-      : '';
-
-    const certificationsText = resumeData.certifications && resumeData.certifications.length > 0
-      ? resumeData.certifications.join(', ')
-      : '';
-
-    const prompt = `You are an elite professional resume writer with 20+ years of experience. Your task is to create a polished, ATS-optimized, and highly detailed resume using EXACTLY the information provided below.
-
-=== EXTRACTED RESUME DATA ===
-
-PERSONAL INFORMATION:
-${personalInfoText}
-
-PROFESSIONAL SUMMARY:
-${resumeData.summary || 'Not provided'}
-
-SKILLS:
-${skillsText || 'Not provided'}
-
-WORK EXPERIENCE:
-${experienceText || 'Not provided'}
-
-EDUCATION:
-${educationText || 'Not provided'}
-
-CERTIFICATIONS & LICENSES:
-${certificationsText || 'Not provided'}
-
-=== RESUME FORMATTING REQUIREMENTS ===
-
-Create a comprehensive, detailed resume that:
-
-1. **HEADER SECTION:**
-   - Full name (large, prominent)
-   - Email address
-   - Phone number
-   - Location (City, State)
-   - LinkedIn profile (if provided)
-
-2. **PROFESSIONAL SUMMARY (if provided):**
-   - 2-3 sentences highlighting key strengths and value proposition
-   - Make it compelling and specific to the person's background
-
-3. **CORE COMPETENCIES/SKILLS (if provided):**
-   - Organize skills into categories (e.g., Technical, Leadership, Language, Software, etc.)
-   - Use bullet points for clarity
-   - List skills from most to least relevant
-
-4. **PROFESSIONAL EXPERIENCE (if provided):**
-   - For each position, include:
-     * Job Title (bold)
-     * Company Name
-     * Dates (Month Year - Month Year)
-     * 3-5 bullet points with strong action verbs
-     * Quantify achievements with numbers, percentages, $ amounts where possible
-     * Show impact and results, not just responsibilities
-   - Start each bullet with powerful action verbs (Achieved, Increased, Reduced, Led, Developed, etc.)
-   - Make accomplishments specific and measurable
-
-5. **EDUCATION (if provided):**
-   - Degree name
-   - School/University name
-   - Graduation date
-   - GPA (if 3.5 or higher and provided)
-
-6. **CERTIFICATIONS & LICENSES (if provided):**
-   - List each certification with issuing organization and date
-
-=== STYLE GUIDELINES ===
-- Use clean, professional formatting
-- ATS-optimized (simple fonts, no graphics, clear section headers)
-- Proper grammar and punctuation
-- Consistent formatting throughout
-- Professional tone
-- Concise but comprehensive
-- Ready for immediate submission to employers
-
-CRITICAL: Use ONLY the data provided. Do NOT make up achievements, skills, or experience that isn't mentioned. If a section is marked "Not provided", exclude it entirely.
-
-Return the complete, detailed resume text properly formatted with clear sections. No explanations or meta text. Start with the name and end with certifications/last section.`;
-
-    const result = await model.generateContent(prompt);
-    const resume = result.response.text();
-
-    return Response.json({ resume }, { status: 200 });
+    return Response.json({ resume });
   } catch (error) {
-    console.error("Resume generation error:", error);
     return Response.json(
-      { error: error.message || "Failed to generate resume" },
-      { status: 500 }
+      { error: publicAIErrorMessage(error, "Failed to generate resume") },
+      { status: 502 }
     );
   }
 }

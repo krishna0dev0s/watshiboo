@@ -1,7 +1,7 @@
 // app/resume/_components/entry-form.jsx
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { format, parse } from "date-fns";
@@ -69,25 +69,8 @@ export function EntryForm({ type, entries, onChange }) {
     onChange(newEntries);
   };
 
-  const {
-    loading: isImproving,
-    fn: improveWithAIFn,
-    data: improvedContent,
-    error: improveError,
-  } = useFetch(improveWithAI);
+  const { loading: isImproving, fn: improveWithAIFn } = useFetch(improveWithAI);
 
-  // Add this effect to handle the improvement result
-  useEffect(() => {
-    if (improvedContent && !isImproving) {
-      setValue("description", improvedContent);
-      toast.success("Description improved successfully!");
-    }
-    if (improveError) {
-      toast.error(improveError.message || "Failed to improve description");
-    }
-  }, [improvedContent, improveError, isImproving, setValue]);
-
-  // Replace handleImproveDescription with this
   const handleImproveDescription = async () => {
     const description = watch("description");
     if (!description) {
@@ -95,10 +78,16 @@ export function EntryForm({ type, entries, onChange }) {
       return;
     }
 
-    await improveWithAIFn({
-      current: description,
-      type: type.toLowerCase(), // 'experience', 'education', or 'project'
-    });
+    try {
+      const improved = await improveWithAIFn({
+        current: description,
+        type: type.toLowerCase(), // 'experience', 'education', or 'project'
+      });
+      setValue("description", improved);
+      toast.success("Description improved successfully!");
+    } catch (error) {
+      toast.error(error.message || "Failed to improve description");
+    }
   };
 
   return (

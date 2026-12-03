@@ -24,13 +24,14 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { deleteCoverLetter } from "@/actions/cover-letter";
+import { unwrapActionResult } from "@/lib/action-client";
 
 export default function CoverLetterList({ coverLetters }) {
   const router = useRouter();
 
   const handleDelete = async (id) => {
     try {
-      await deleteCoverLetter(id);
+      unwrapActionResult(await deleteCoverLetter(id));
       toast.success("Cover letter deleted successfully!");
       router.refresh();
     } catch (error) {

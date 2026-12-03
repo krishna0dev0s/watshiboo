@@ -1,42 +1,42 @@
 export const faqs = [
   {
-    question: "What is Watashibo?",
+    question: "What is WatshiBo?",
     answer:
-      "Watashibo is an AI-powered career development platform that combines interview preparation, salary insights, and personalized career guidance to help professionals excel in their job search and career advancement.",
+      "WatshiBo is an AI career coach. It gives you industry insights for your field, mock interviews with feedback on your answers, a resume builder and analyzer, a resume-to-job match checker, tailored cover letters and a personalized skill roadmap.",
   },
   {
     question: "How does the AI interview preparation work?",
     answer:
-      "Our AI system simulates real interview scenarios, adapting questions based on your target role and experience level. It provides real-time feedback on your responses, helps improve your communication skills, and offers industry-specific practice questions.",
+      "Pick a company and role to get a tailored set of behavioral, technical and coding questions, or take a 10-question multiple-choice quiz for your industry. When you finish a company interview, the AI grades each written answer and tells you what was strong and what to improve.",
   },
   {
-    question: "What industries does Watashibo cover?",
+    question: "What industries does WatshiBo cover?",
     answer:
-      "Watashibo covers a wide range of industries including technology, finance, healthcare, marketing, and more. Our AI is constantly updated with the latest industry trends and interview patterns.",
+      "You choose from a list of industries and specializations during onboarding, from software and finance to healthcare, manufacturing and media. Insights, quizzes and suggestions are all tailored to that choice, and you can change it later.",
   },
   {
     question: "How accurate is the salary data?",
     answer:
-      "Our salary insights are powered by real-time market data, aggregating information from multiple sources including job postings, industry reports, and user-reported data. We update our database monthly to ensure accuracy.",
+      "Salary ranges, growth rates and trends are AI-generated estimates for the Indian market, refreshed weekly. They're a useful starting point, but check them against job postings and salary surveys before negotiating.",
   },
   {
-    question: "Can Watashibo help improve my resume?",
+    question: "Can WatshiBo help improve my resume?",
     answer:
-      "Yes! Our AI-powered resume analyzer provides detailed feedback on your resume's ATS compatibility, content strength, and formatting. It also suggests improvements based on successful resumes in your industry.",
+      "Yes. Build a resume in the editor, upload an existing PDF to analyze it, or paste a job description to see how well your resume matches it, which keywords are missing and how to reword your bullet points.",
   },
   {
-    question: "Is there a free trial available?",
+    question: "Is WatshiBo free?",
     answer:
-      "Yes, we offer a 14-day free trial that gives you access to basic interview preparation tools and salary insights. Premium features include advanced AI interview sessions, detailed feedback, and personalized career coaching.",
+      "Yes. All features are free to use with a signed-in account. To keep the service fast for everyone, AI requests are limited to a few per minute per person.",
   },
   {
-    question: "How does the personalized career guidance work?",
+    question: "What happens to my data?",
     answer:
-      "Our AI analyzes your skills, experience, and career goals to create a customized development plan. It suggests relevant skills to acquire, provides learning resources, and recommends career moves based on market trends.",
+      "Your profile, resumes, cover letters and assessments are stored in your account and only shown to you. Text you submit is sent to Google's Gemini API to generate results. You can delete cover letters at any time.",
   },
   {
     question: "Do you offer mock interviews for specific companies?",
     answer:
-      "Yes, our platform includes company-specific interview preparation modules for major employers, featuring questions and feedback tailored to their known interview processes and company culture.",
+      "Yes. Search for a company, pick one of its typical roles, and practice with questions tailored to that company and job. Questions are AI-generated from public knowledge, not leaked interview content.",
   },
 ];

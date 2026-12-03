@@ -4,14 +4,13 @@ import { Card, CardContent } from "@/components/ui/card";
 import { faqs } from "@/data/faqs";
 import { features } from "@/data/features";
 import { howItWorks } from "@/data/howItWorks";
-import { testimonial } from "@/data/testimonial";
+import { industries } from "@/data/industries";
 import {
   Accordion,
   AccordionContent,
   AccordionItem,
   AccordionTrigger,
 } from "@/components/ui/accordion";
-import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 
@@ -21,10 +20,10 @@ export default function Home() {
       <HeroSection />
 
       {/* Feature Cards Section */}
-      <section className="w-full py-8 md:py-16 lg:py-24 bg-background">
+      <section id="features" className="scroll-mt-20 w-full py-8 md:py-16 lg:py-24 bg-background">
         <div className="container mx-auto px-4 md:px-6">
           <h2 className="text-3xl md:text-4xl font-bold tracking-tight text-center mb-12 text-foreground">
-            These features will blow your mind...
+            Everything you need for your next role
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 max-w-6xl mx-auto">
             {features.map((feature, index) => (
@@ -54,10 +53,11 @@ export default function Home() {
         <div className="container mx-auto px-6 md:px-10">
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10 max-w-6xl mx-auto">
             {[
-              { stat: "50+", label: "Industries Covered" },
-              { stat: "1000+", label: "Interview Questions" },
-              { stat: "95%", label: "Success Rate" },
-              { stat: "24/7", label: "AI Support" },
+              // Real numbers derived from the app, not marketing estimates.
+              { stat: `${industries.length}`, label: "Industries" },
+              { stat: `${industries.reduce((n, i) => n + i.subIndustries.length, 0)}`, label: "Specializations" },
+              { stat: "10", label: "Questions per mock quiz" },
+              { stat: "24/7", label: "Available, no waiting" },
             ].map((item, index) => (
               <div
                 key={index}
@@ -106,73 +106,6 @@ export default function Home() {
         </div>
       </section>
 
-      {/* Testimonials Section */}
-      <section className="w-full py-10 md:py-20 bg-muted/40">
-        <div className="container mx-auto px-4 md:px-6">
-          <div className="text-center max-w-3xl mx-auto mb-10">
-            <h2 className="text-3xl md:text-4xl font-extrabold tracking-tight text-foreground">
-              What our users say
-            </h2>
-            <p className="text-muted-foreground mt-3">
-              Real feedback from professionals who accelerated their career with Watshibo.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8 max-w-6xl mx-auto">
-            {testimonial.map((t, i) => (
-              <article
-                key={i}
-                className="bg-card border border-border rounded-xl p-6 flex flex-col gap-4 shadow-sm hover:shadow-md transition-shadow duration-200"
-                aria-labelledby={`testimonial-title-${i}`}
-              >
-                <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 rounded-full overflow-hidden flex-shrink-0 bg-muted/30">
-                    <Image
-                      src={t.image}
-                      alt={t.author ?? "User avatar"}
-                      width={48}
-                      height={48}
-                      className="object-cover w-full h-full"
-                    />
-                  </div>
-
-                  <div className="flex-1 min-w-0">
-                    <h3
-                      id={`testimonial-title-${i}`}
-                      className="text-sm font-semibold text-foreground truncate"
-                    >
-                      {t.author}
-                    </h3>
-                    <p className="text-xs text-muted-foreground truncate">{t.role}</p>
-                  </div>
-
-                  <div className="flex items-center gap-1" aria-hidden>
-                    {Array.from({ length: 5 }).map((_, idx) => (
-                      <svg
-                        key={idx}
-                        className={`w-4 h-4 ${idx < (t.rating ?? 5) ? "text-yellow-400" : "text-muted-foreground"}`}
-                        viewBox="0 0 20 20"
-                        fill="currentColor"
-                        aria-hidden="true"
-                      >
-                        <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.286 3.966a1 1 0 00.95.69h4.173c.969 0 1.371 1.24.588 1.81l-3.375 2.455a1 1 0 00-.364 1.118l1.287 3.966c.3.921-.755 1.688-1.54 1.118L10 15.347l-3.997 2.404c-.785.57-1.84-.197-1.54-1.118l1.287-3.966a1 1 0 00-.364-1.118L2.011 9.393c-.783-.57-.38-1.81.588-1.81h4.173a1 1 0 00.95-.69L9.05 2.927z" />
-                      </svg>
-                    ))}
-                  </div>
-                </div>
-
-                <blockquote className="text-sm text-muted-foreground leading-relaxed">“{t.quote}”</blockquote>
-
-                <footer className="mt-auto flex items-center justify-between text-xs text-muted-foreground">
-                  <span>{t.date ?? ""}</span>
-                  <span className="text-xs text-primary font-medium">Verified</span>
-                </footer>
-              </article>
-            ))}
-          </div>
-        </div>
-      </section>
-
       {/* FAQ Section */}
       <section className="w-full py-8 md:py-16 lg:py-24 bg-background">
         <div className="container mx-auto px-4 md:px-6">
@@ -181,7 +114,7 @@ export default function Home() {
               Frequently asked questions
             </h2>
             <p className="text-muted-foreground text-base md:text-lg leading-relaxed">
-              Got questions? We've got answers. Explore our frequently asked questions to learn more.
+              Got questions? We&apos;ve got answers. Explore our frequently asked questions to learn more.
             </p>
           </div>
 
@@ -206,13 +139,13 @@ export default function Home() {
               Ready to get started?
             </h2>
             <p className="mx-auto max-w-[600px] text-muted-foreground text-base md:text-lg leading-relaxed">
-              Join thousands of professionals who have transformed their careers with Watshibo a AI powered Interview companion.
+              Set up your profile in two minutes and get industry insights, a mock interview and a tailored resume today.
             </p>
-            <Link href="/dashboard">
-              <Button size="lg" className="px-8 transition-all duration-300 hover:scale-105 hover:shadow-lg" variant='secondary'>
+            <Button asChild size="lg" className="px-8 transition-all duration-300 hover:scale-105 hover:shadow-lg" variant="secondary">
+              <Link href="/dashboard">
                 Get Started <ArrowRight className="ml-2 h-5 w-5" />
-              </Button>
-            </Link>
+              </Link>
+            </Button>
           </div>
         </div>
       </section>

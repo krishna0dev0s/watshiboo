@@ -1,110 +1,132 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
-// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+// Prisma 7: the database URL lives in prisma.config.mjs, not here.
+// The client is created with the pg driver adapter in lib/prisma.js.
 
 generator client {
+  // Kept on prisma-client-js (still supported in v7) so the generated client
+  // stays plain JS in node_modules. See README for moving to `prisma-client`.
   provider = "prisma-client-js"
 }
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
 }
 
 model User {
-  id         String   @id @default(cuid())
-  clerkUserId   String   @unique
-  email      String   @unique
-  name       String? 
-  imageUrl   String?
-  industry   String?
+  id          String  @id @default(cuid())
+  clerkUserId String  @unique
+  email       String  @unique
+  name        String?
+  imageUrl    String?
+  industry    String?
 
   industryInsights IndustryInsight? @relation(fields: [industry], references: [industry])
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
-  //profile feilds
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  // profile fields
   bio        String?
   experience Int?
   skills     String[]
 
-  assessments Assessment[]
-  resumes    Resume?
+  assessments  Assessment[]
+  resumes      Resume?
   coverLetters CoverLetter[]
+  roadmap      SkillRoadmap?
 }
-model Assessment {
-  id            String    @id @default(cuid())
-  userId        String
-  user          User      @relation(fields: [userId], references: [id])
-  quizScore     Float     // Overall quiz score
-  questions     Json[]    // Array of {question, answer, userAnswer, isCorrect}
-  category      String    // "Technical", "Behavioral", etc.
-  improvementTip String?  // AI-generated improvement tip
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
 
-  @@index([userId])
+model Assessment {
+  id             String   @id @default(cuid())
+  userId         String
+  // onDelete: Cascade so deleting a user (e.g. from the Clerk webhook) removes their data.
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  quizScore      Float // Overall score, 0-100
+  questions      Json[] // Array of {question, answer, userAnswer, isCorrect, ...feedback}
+  category       String // "Technical", "Interview - Company (Role)", ...
+  improvementTip String? // AI-generated improvement tip / overall feedback
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([userId, createdAt])
 }
 
 model Resume {
-  id          String    @id @default(cuid())
-  userId      String    @unique    // One resume per user
-  user        User      @relation(fields: [userId], references: [id])
-  content     String    @db.Text // Markdown content
-  atsScore    Float?
-  feedback    String?
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
+  id        String   @id @default(cuid())
+  userId    String   @unique // One resume per user
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  content   String   @db.Text // Markdown content
+  atsScore  Float?
+  feedback  String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 }
 
 model CoverLetter {
-  id              String    @id @default(cuid())
-  userId          String
-  user            User      @relation(fields: [userId], references: [id])
-  content         String    // Markdown content
-  jobDescription  String?
-  companyName     String    // Name of the company applying to
-  jobTitle        String    // Position applying for
-  status          String    @default("draft") // draft, completed
-  createdAt       DateTime  @default(now())
-  updatedAt       DateTime  @updatedAt
+  id             String   @id @default(cuid())
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  content        String // Markdown content
+  jobDescription String?
+  companyName    String
+  jobTitle       String
+  status         String   @default("draft") // draft, completed
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
 
-  @@index([userId])
+  @@index([userId, createdAt])
 }
 
 model IndustryInsight {
-  id            String    @id @default(cuid())
-  industry      String    @unique  // The industry this data belongs to (e.g., "tech-software-development")
-  
-  // Users in this industry
-  users         User[]
-  
-  // Salary data
-  salaryRanges  Json[]    // Array of { role: string, min: float, max: float, median: float, location: string? }
-  
-  // Industry trends
-  growthRate    Float     // Industry growth rate
-  demandLevel   demandLevel   // "High", "Medium", "Low"
-  topSkills     String[]  // Most in-demand skills
-  
-  // Market conditions
-  marketOutlook marketOutlook    // "Positive", "Neutral", "Negative"
-  keyTrends     String[]  // Array of current industry trends
-  
-  // Learning suggestions
-  recommendedSkills String[]  // Skills recommended for the industry
-  
-  lastUpdated   DateTime  @default(now())
-  nextUpdate    DateTime  // Scheduled update time
+  id       String @id @default(cuid())
+  industry String @unique // e.g. "tech-software-development"
 
-  @@index([industry])
+  users User[]
+
+  salaryRanges      Json[] // { role, min, max, median, location }
+  growthRate        Float
+  demandLevel       demandLevel
+  topSkills         String[]
+  marketOutlook     marketOutlook
+  keyTrends         String[]
+  recommendedSkills String[]
+
+  lastUpdated DateTime @default(now())
+  nextUpdate  DateTime
+
+  @@index([nextUpdate])
 }
+
+// Cached AI solutions so the same problem/language isn't regenerated (and paid for) every time.
+model LeetCodeSolution {
+  id              String   @id @default(cuid())
+  problemNumber   Int
+  language        String
+  title           String
+  difficulty      String
+  topics          String[]
+  solution        Json // { description, approach, steps, code, examples }
+  timeComplexity  String?
+  spaceComplexity String?
+  createdAt       DateTime @default(now())
+
+  @@unique([problemNumber, language])
+}
+
+// The user's latest AI-generated learning roadmap (one per user, regenerated on demand).
+model SkillRoadmap {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  content   Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
 enum demandLevel {
   High
   Medium
   Low
 }
+
 enum marketOutlook {
   Positive
   Neutral
